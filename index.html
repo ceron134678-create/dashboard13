@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor HiveMQ - ESP32-S3</title>
+    <!-- Cliente MQTT.js estable -->
+    <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #eef2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #ffffff; padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); text-align: center; width: 320px; }
+        .status { font-size: 0.85rem; padding: 6px 14px; border-radius: 20px; font-weight: bold; display: inline-block; margin-bottom: 20px; }
+        .online { background: #d4edda; color: #155724; }
+        .offline { background: #f8d7da; color: #721c24; }
+        .box { background: #f8f9fa; padding: 15px; border-radius: 12px; margin-bottom: 15px; border: 1px solid #e9ecef; }
+        .val { font-size: 2.4rem; font-weight: bold; color: #0d6efd; margin-top: 5px; }
+        .lbl { color: #6c757d; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>ESP32-S3 + DHT22</h2>
+        <div id="status" class="status offline">Desconectado de HiveMQ</div>
+
+        <div class="box">
+            <div class="lbl">Temperatura</div>
+            <div id="temp" class="val">-- °C</div>
+        </div>
+
+        <div class="box">
+            <div class="lbl">Humedad</div>
+            <div id="hum" class="val">-- %</div>
+        </div>
+    </div>
+
+    <script>
+        // Puerto WSS 8884: El único 100% compatible con archivos locales HTML en navegadores modernos
+        const brokerUrl = 'wss://broker.hivemq.com:8884/mqtt';
+        const topic = 'esp32s3/dht22/datos';
+
+        // Cliente ID dinámico para la sesión web
+        const webClientId = 'web_hivemq_' + Math.floor(Math.random() * 1000000);
+
+        const statusEl = document.getElementById('status');
+        const tempEl = document.getElementById('temp');
+        const humEl = document.getElementById('hum');
+
+        console.log("Iniciando conexión con HiveMQ en:", brokerUrl);
+        const client = mqtt.connect(brokerUrl, {
+            clientId: webClientId,
+            clean: true,
+            connectTimeout: 4000
+        });
+
+        client.on('connect', () => {
+            console.log('¡Conectado exitosamente a HiveMQ WebSockets!');
+            statusEl.textContent = 'Conectado a HiveMQ';
+            statusEl.className = 'status online';
+            
+            client.subscribe(topic, (err) => {
+                if (!err) console.log('Suscrito al tópico:', topic);
+            });
+        });
+
+        client.on('error', (err) => {
+            console.error('Error de conexión WebSocket:', err);
+            statusEl.textContent = 'Error de Conexión';
+            statusEl.className = 'status offline';
+        });
+
+        client.on('offline', () => {
+            statusEl.textContent = 'Desconectado de HiveMQ';
+            statusEl.className = 'status offline';
+        });
+
+        client.on('message', (t, message) => {
+            console.log("Mensaje recibido de ESP32:", message.toString());
+            try {
+                const data = JSON.parse(message.toString());
+                if (data.temperatura !== undefined) tempEl.textContent = `${data.temperatura} °C`;
+                if (data.humedad !== undefined) humEl.textContent = `${data.humedad} %`;
+            } catch (e) {
+                console.error("Error al decodificar JSON:", e);
+            }
+        });
+    </script>
+</body>
+</html>
